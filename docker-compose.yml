@@ -1,0 +1,101 @@
+# EasyChat Platform with Agno Backend
+version: '3.8'
+
+services:
+  # Next.js Frontend
+  easychat-frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXTAUTH_URL=http://localhost:3000
+      - AGNO_BACKEND_URL=http://agno-backend:8000
+    depends_on:
+      - mongodb
+      - redis
+      - agno-backend
+    networks:
+      - easychat-network
+
+  # Agno Backend
+  agno-backend:
+    build:
+      context: ./agno_backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - MONGODB_URI=mongodb://mongodb:27017/easychat
+      - POSTGRES_URL=postgresql://agno:agno123@postgres:5432/agno_db
+      - REDIS_URL=redis://redis:6379
+      - AGNO_TELEMETRY=false
+    depends_on:
+      - mongodb
+      - postgres
+      - redis
+    networks:
+      - easychat-network
+    volumes:
+      - agno-logs:/app/logs
+
+  # MongoDB for main application data
+  mongodb:
+    image: mongo:7.0
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=easychat
+    volumes:
+      - mongodb-data:/data/db
+    networks:
+      - easychat-network
+
+  # PostgreSQL for Agno memory storage
+  postgres:
+    image: postgres:16
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=agno_db
+      - POSTGRES_USER=agno
+      - POSTGRES_PASSWORD=agno123
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - easychat-network
+
+  # Redis for caching and session storage
+  redis:
+    image: redis:7.2-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - easychat-network
+    command: redis-server --appendonly yes
+
+  # Upstash Vector (Alternative: use external service)
+  # vector-db:
+  #   image: qdrant/qdrant:latest
+  #   ports:
+  #     - "6333:6333"
+  #   volumes:
+  #     - vector-data:/qdrant/storage
+  #   networks:
+  #     - easychat-network
+
+volumes:
+  mongodb-data:
+  postgres-data:
+  redis-data:
+  agno-logs:
+  # vector-data:
+
+networks:
+  easychat-network:
+    driver: bridge
